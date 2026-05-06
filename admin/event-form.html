@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Etkinlik Oluştur — Aura Yönetim Paneli</title>
+  <link rel="stylesheet" href="../css/booking.css">
+</head>
+<body>
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <div class="admin-sidebar__logo">
+        <img src="https://aurasahnesanatlari.com/wp-content/uploads/2025/10/2-1-scaled.png" alt="Aura">
+      </div>
+      <nav class="admin-sidebar__nav">
+        <a href="dashboard.html"><span class="icon">📊</span> Dashboard</a>
+        <a href="event-form.html" class="active"><span class="icon">➕</span> Yeni Etkinlik</a>
+        <a href="reservations.html"><span class="icon">📋</span> Rezervasyonlar</a>
+        <a href="../etkinlikler.html"><span class="icon">🌐</span> Siteyi Görüntüle</a>
+      </nav>
+      <div style="padding:16px 24px;border-top:1px solid rgba(255,255,255,0.08);">
+        <button class="btn btn-sm btn-outline" style="width:100%;justify-content:center;color:rgba(255,255,255,0.6);border-color:rgba(255,255,255,0.15);" onclick="adminLogout();window.location.href='index.html';">Çıkış Yap</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div style="display:none;margin-bottom:20px;gap:8px;flex-wrap:wrap;" id="mobile-nav">
+        <a href="dashboard.html" class="btn btn-sm btn-outline">Dashboard</a>
+        <a href="event-form.html" class="btn btn-sm btn-primary">Yeni Etkinlik</a>
+        <a href="reservations.html" class="btn btn-sm btn-outline">Rezervasyonlar</a>
+      </div>
+
+      <div class="admin-topbar">
+        <h1 id="page-title">Yeni Etkinlik Oluştur</h1>
+        <a href="dashboard.html" class="btn btn-outline">← Geri</a>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;">
+        <!-- Left: Form -->
+        <div>
+          <div class="data-table-wrap" style="padding:28px;">
+            <h3 style="margin-bottom:20px;">Etkinlik Bilgileri</h3>
+            <form id="event-form">
+              <div class="form-group">
+                <label for="evt-name">Etkinlik Adı *</label>
+                <input type="text" id="evt-name" required placeholder="Örn: Kuğu Gölü Gösterisi">
+              </div>
+              <div class="form-group">
+                <label for="evt-desc">Açıklama</label>
+                <textarea id="evt-desc" placeholder="Etkinlik hakkında kısa açıklama..."></textarea>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="evt-date">Tarih *</label>
+                  <input type="date" id="evt-date" required>
+                </div>
+                <div class="form-group">
+                  <label for="evt-time">Saat *</label>
+                  <input type="time" id="evt-time" required>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="evt-venue">Mekan *</label>
+                <input type="text" id="evt-venue" required placeholder="Örn: Aura Sahne — Ana Salon">
+              </div>
+              <div class="form-group">
+                <label for="evt-poster">Poster URL</label>
+                <input type="url" id="evt-poster" placeholder="https://...">
+              </div>
+
+              <h3 style="margin:28px 0 16px;padding-top:20px;border-top:1px solid rgba(0,0,0,0.08);">Koltuk Blokları</h3>
+              <div id="blocks-container"></div>
+              <button type="button" class="btn btn-sm btn-outline" id="add-block-btn" style="margin-bottom:24px;">+ Blok Ekle</button>
+
+              <div style="display:flex;gap:12px;">
+                <button type="submit" class="btn btn-primary" id="save-btn">Kaydet</button>
+                <a href="dashboard.html" class="btn btn-outline">İptal</a>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Right: Seat Preview -->
+        <div>
+          <div class="seat-map-container" style="min-height:400px;">
+            <div class="stage">SAHNE</div>
+            <div id="seat-preview"></div>
+            <p style="text-align:center;color:rgba(255,255,255,0.4);font-size:12px;margin-top:20px;" id="preview-hint">Blok ekleyerek koltuk düzenini oluşturun</p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../js/data.js"></script>
+  <script>
+    if (!isAdminLoggedIn()) { window.location.href = 'index.html'; }
+    if (window.innerWidth <= 1000) { document.getElementById('mobile-nav').style.display = 'flex'; }
+
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get('id');
+    let blockCount = 0;
+    const defaultColors = ['#d4a843', '#5b7fc7', '#6bb87b', '#c75ba0', '#c7a05b'];
+
+    function addBlock(data) {
+      blockCount++;
+      const idx = blockCount;
+      const color = data ? data.color : defaultColors[(idx - 1) % defaultColors.length];
+      const container = document.getElementById('blocks-container');
+      const div = document.createElement('div');
+      div.className = 'block-config';
+      div.id = 'block-' + idx;
+      div.innerHTML =
+        '<button type="button" class="remove-block" onclick="this.parentElement.remove();updatePreview();">✕</button>' +
+        '<div class="form-row">' +
+          '<div class="form-group"><label>Blok Adı</label><input type="text" class="block-name" value="' + (data ? data.name : 'Blok ' + idx) + '" onchange="updatePreview()"></div>' +
+          '<div class="form-group"><label>Renk</label><div class="color-picker-wrap"><input type="color" class="block-color" value="' + color + '" onchange="updatePreview()"><span style="font-size:12px;color:var(--clr-gray)">' + color + '</span></div></div>' +
+        '</div>' +
+        '<div class="form-row">' +
+          '<div class="form-group"><label>Sıra Sayısı</label><input type="number" class="block-rows" min="1" max="26" value="' + (data ? data.rows : 3) + '" onchange="updatePreview()"></div>' +
+          '<div class="form-group"><label>Sıra Başına Koltuk</label><input type="number" class="block-seats" min="1" max="30" value="' + (data ? data.seatsPerRow : 10) + '" onchange="updatePreview()"></div>' +
+        '</div>' +
+        '<div class="form-group"><label>Koltuk Fiyatı (TL)</label><input type="number" class="block-price" min="0" value="' + (data ? data.price : 200) + '" onchange="updatePreview()"></div>';
+      container.appendChild(div);
+      updatePreview();
+    }
+
+    function getBlocksData() {
+      const blocks = [];
+      document.querySelectorAll('.block-config').forEach(div => {
+        blocks.push({
+          name: div.querySelector('.block-name').value,
+          rows: parseInt(div.querySelector('.block-rows').value) || 1,
+          seatsPerRow: parseInt(div.querySelector('.block-seats').value) || 1,
+          price: parseInt(div.querySelector('.block-price').value) || 0,
+          color: div.querySelector('.block-color').value
+        });
+      });
+      return blocks;
+    }
+
+    function updatePreview() {
+      const blocks = getBlocksData();
+      const preview = document.getElementById('seat-preview');
+      const hint = document.getElementById('preview-hint');
+      if (!blocks.length) { preview.innerHTML = ''; hint.style.display = 'block'; return; }
+      hint.style.display = 'none';
+
+      const seats = generateSeatsFromBlocks(blocks);
+      const grouped = {};
+      seats.forEach(s => {
+        if (!grouped[s.block]) grouped[s.block] = {};
+        if (!grouped[s.block][s.row]) grouped[s.block][s.row] = [];
+        grouped[s.block][s.row].push(s);
+      });
+
+      let html = '';
+      Object.keys(grouped).forEach(blockName => {
+        html += '<div class="seat-block"><div class="seat-block__label">' + blockName + '</div>';
+        Object.keys(grouped[blockName]).forEach(row => {
+          html += '<div class="seat-row"><span class="seat-row__label">' + row + '</span>';
+          grouped[blockName][row].forEach(s => {
+            html += '<div class="seat seat--available" style="background:' + s.color + '66;">' + s.number + '</div>';
+          });
+          html += '<span class="seat-row__label">' + row + '</span></div>';
+        });
+        html += '</div>';
+      });
+      preview.innerHTML = html;
+    }
+
+    document.getElementById('add-block-btn').addEventListener('click', () => addBlock());
+
+    // Form submit
+    document.getElementById('event-form').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const blocks = getBlocksData();
+      if (!blocks.length) { showToast('En az bir koltuk bloğu ekleyin', 'error'); return; }
+
+      const eventData = {
+        name: document.getElementById('evt-name').value.trim(),
+        description: document.getElementById('evt-desc').value.trim(),
+        date: document.getElementById('evt-date').value,
+        time: document.getElementById('evt-time').value,
+        venue: document.getElementById('evt-venue').value.trim(),
+        posterUrl: document.getElementById('evt-poster').value.trim(),
+        blocks: blocks
+      };
+
+      if (editId) {
+        eventData.id = editId;
+        // Regenerate seats (warning: existing reservations may be affected)
+        eventData.seats = generateSeatsFromBlocks(blocks);
+        // Preserve reserved seats if possible
+        const oldEvt = getEvent(editId);
+        if (oldEvt && oldEvt.seats) {
+          const reservedIds = new Set(oldEvt.seats.filter(s => s.status === 'reserved').map(s => s.id));
+          eventData.seats.forEach(s => { if (reservedIds.has(s.id)) s.status = 'reserved'; });
+        }
+      }
+
+      saveEvent(eventData);
+      showToast(editId ? 'Etkinlik güncellendi' : 'Etkinlik oluşturuldu');
+      setTimeout(() => window.location.href = 'dashboard.html', 800);
+    });
+
+    // Load event if editing
+    if (editId) {
+      const evt = getEvent(editId);
+      if (evt) {
+        document.getElementById('page-title').textContent = 'Etkinliği Düzenle';
+        document.getElementById('evt-name').value = evt.name || '';
+        document.getElementById('evt-desc').value = evt.description || '';
+        document.getElementById('evt-date').value = evt.date || '';
+        document.getElementById('evt-time').value = evt.time || '';
+        document.getElementById('evt-venue').value = evt.venue || '';
+        document.getElementById('evt-poster').value = evt.posterUrl || '';
+        if (evt.blocks) evt.blocks.forEach(b => addBlock(b));
+      }
+    } else {
+      // Default: add one block
+      addBlock({ name: 'VIP', rows: 2, seatsPerRow: 10, price: 500, color: '#d4a843' });
+    }
+  </script>
+</body>
+</html>
